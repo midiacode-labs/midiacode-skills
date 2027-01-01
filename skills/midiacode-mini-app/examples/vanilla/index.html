@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta name="referrer" content="no-referrer">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini-app Midiacode</title>
+  <script>
+    // Contrato v1 Midiacode. Roda ANTES de qualquer outro script: lê e apaga os parâmetros da URL.
+    // Token só em memória.
+    const PARAMS = ['fbtoken', 'applabel', 'email', 'midiacode_account_id', 'language', 'deviceid', 'shortcode'];
+    const url = new URL(location.href);
+    const fbtoken = url.searchParams.get('fbtoken');
+    const applabel = url.searchParams.get('applabel');
+    // Modo teste: só em localhost E com ?mc_test=1. Nunca em produção.
+    const testMode = ['localhost', '127.0.0.1'].includes(location.hostname) && url.searchParams.get('mc_test') === '1';
+    PARAMS.concat('mc_test').forEach((p) => url.searchParams.delete(p));
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  </script>
+</head>
+<body>
+  <div id="teste" hidden><strong>MODO TESTE</strong>: usuário falso, nada foi validado.</div>
+  <h1 id="msg">Carregando...</h1>
+  <script>
+    // App/cliente Midiacode onde este mini-app vai abrir. 'midiacode' só serve para testes.
+    const EXPECTED_APPLABEL = 'midiacode';
+    const ME_URL = 'https://account.midiacode.pt/midiacodeuser/me/';
+    const msg = (t) => { document.getElementById('msg').textContent = t; };
+
+    async function main() {
+      if (!fbtoken) {
+        if (testMode) {
+          document.getElementById('teste').hidden = false;
+          return msg('Olá, teste@exemplo.com!');
+        }
+        return msg('Abra este app pelo aplicativo Midiacode.');
+      }
+      if (applabel !== EXPECTED_APPLABEL) return msg('Este mini-app não está configurado para este app Midiacode.');
+      let res;
+      try {
+        res = await fetch(ME_URL, {
+          headers: { Authorization: fbtoken, 'Midiacode-Applabel': EXPECTED_APPLABEL },
+          signal: AbortSignal.timeout(10000),
+          cache: 'no-store',
+        });
+      } catch (e) {
+        return msg('Não foi possível validar seu usuário. Tente de novo.'); // não registrar o erro com o token
+      }
+      if (res.status === 401) return msg('Sua sessão expirou, feche e abra o mini-app de novo.');
+      if (res.status === 404) return msg('Você não tem conta neste app.');
+      if (!res.ok) return msg('Não foi possível validar seu usuário. Tente de novo.');
+      let user;
+      try { user = await res.json(); } catch { return msg('Resposta inválida. Tente de novo.'); }
+      if (user.applabel !== EXPECTED_APPLABEL || user.is_active !== true) return msg('Você não tem conta neste app.');
+      // Identidade = user.id (somente da resposta de me/). Só textContent, nunca innerHTML.
+      msg('Olá, ' + user.email + '!');
+    }
+    main();
+  </script>
+</body>
+</html>
